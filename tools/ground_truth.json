@@ -1,0 +1,12 @@
+{
+  "region": "Coimbatore, Tamil Nadu",
+  "routeLengthKm": 12.0,
+  "hazards": [
+    { "name": "Avinashi Road - Peelamedu Junction", "lat": 11.0246, "lon": 77.0028, "type": "pothole" },
+    { "name": "Avinashi Road - Lakshmi Mills", "lat": 11.0129, "lon": 76.9862, "type": "pothole" },
+    { "name": "Trichy Road - Ramanathapuram", "lat": 10.9985, "lon": 76.9889, "type": "speed_breaker" },
+    { "name": "Gandhipuram - Cross Cut Road", "lat": 11.0183, "lon": 76.9685, "type": "pothole" },
+    { "name": "RS Puram - DB Road", "lat": 11.0087, "lon": 76.9514, "type": "rough_surface" },
+    { "name": "Ukkadam - Bypass Approach", "lat": 10.9901, "lon": 76.9612, "type": "pothole" }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "name": "roadsafe-tools",
+  "version": "0.1.0",
+  "private": true,
+  "description": "RoadSafe CLI scripts (RLS tests, replay, simulator, metrics)",
+  "scripts": {
+    "test:rls": "tsx rls-test.ts",
+    "replay": "tsx replay.ts",
+    "suggest-threshold": "tsx suggest-threshold.ts",
+    "evaluate": "tsx evaluate.ts",
+    "simulate": "tsx simulator.ts",
+    "metrics": "tsx metrics.ts",
+    "seed:demo": "tsx seed-demo.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "2.49.1",
+    "dotenv": "16.4.7"
+  },
+  "devDependencies": {
+    "@types/node": "22.13.4",
+    "tsx": "4.19.3",
+    "typescript": "5.7.3"
+  }
+}
