@@ -13,6 +13,7 @@ import { journeysRouter } from './routes/journeys';
 import { maintenanceRouter } from './routes/maintenance';
 import { passesRouter } from './routes/passes';
 import { reportsRouter } from './routes/reports';
+import { tripsRouter } from './routes/trips';
 
 export function createApp() {
   const app = express();
@@ -73,6 +74,7 @@ export function createApp() {
   app.use(maintenanceRouter);
   app.use(journeysRouter);
   app.use(analyticsRouter);
+  app.use(tripsRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

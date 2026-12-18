@@ -1,6 +1,6 @@
 import type { Config } from 'tailwindcss';
 
-// Unified Google Maps Light theme tokens for RoadSafe Authority Portal.
+// Obsidian Violet Glassmorphic theme tokens for RoadSafe Authority Portal.
 const config: Config = {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
@@ -10,22 +10,24 @@ const config: Config = {
       },
       colors: {
         brand: {
-          bg: '#F8FAFC',
-          card: '#FFFFFF',
-          sidebar: '#FFFFFF',
-          text: '#1E293B',
-          muted: '#5F6368',
-          primary: '#1A73E8',
+          bg: '#0B0814',
+          card: '#140F23',
+          sidebar: '#0E0A18',
+          surface: '#1C1530',
+          text: '#F8FAFC',
+          muted: '#A19CB8',
+          primary: '#A855F7',
+          glow: '#7C3AED',
         },
         status: {
           pending: '#F59E0B',
           likely: '#F97316',
-          danger: '#EF4444',
-          safe: '#22C55E',
+          danger: '#F43F5E',
+          safe: '#10B981',
         },
       },
       borderRadius: {
-        card: '16px',
+        card: '20px',
       },
     },
   },
