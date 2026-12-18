@@ -1,5 +1,5 @@
-import { randomUUID } from 'node:crypto';
-import { Router } from 'express';
+import { randomInt } from 'node:crypto';
+import { Router, type Response } from 'express';
 import { z } from 'zod';
 import { AppError } from '../middleware/errorHandler';
 import { validate } from '../middleware/validate';
@@ -11,6 +11,7 @@ interface SharedTrip {
   destLon: number | null;
   lat: number;
   lon: number;
+  headingDeg: number | null;
   etaMinutes: number | null;
   remainingKm: number | null;
   speedKmh: number;
@@ -20,13 +21,33 @@ interface SharedTrip {
 }
 
 const TRIP_TTL_MS = 6 * 60 * 60 * 1000;
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const sharedTrips = new Map<string, SharedTrip>();
+const streamClients = new Map<string, Set<Response>>();
+
+function generateShortCode(length = 6): string {
+  let code = '';
+  for (let i = 0; i < length; i += 1) {
+    code += CODE_ALPHABET[randomInt(0, CODE_ALPHABET.length)];
+  }
+  return code;
+}
+
+function broadcastTripUpdate(token: string, trip: SharedTrip): void {
+  const clients = streamClients.get(token);
+  if (!clients || clients.size === 0) return;
+  const payload = `data: ${JSON.stringify({ trip })}\n\n`;
+  for (const res of clients) {
+    res.write(payload);
+  }
+}
 
 function pruneExpiredTrips(): void {
   const cutoff = Date.now() - TRIP_TTL_MS;
   for (const [k, v] of sharedTrips.entries()) {
     if (v.createdAtMs < cutoff) {
       sharedTrips.delete(k);
+      streamClients.delete(k);
     }
   }
 }
@@ -37,6 +58,7 @@ const createShareSchema = z.object({
   destLon: z.number().min(-180).max(180).nullable().optional(),
   lat: z.number().min(-90).max(90),
   lon: z.number().min(-180).max(180),
+  headingDeg: z.number().nullable().optional(),
   etaMinutes: z.number().nonnegative().nullable().optional(),
   remainingKm: z.number().nonnegative().nullable().optional(),
   speedKmh: z.number().min(0).default(0),
@@ -45,6 +67,7 @@ const createShareSchema = z.object({
 const updateShareSchema = z.object({
   lat: z.number().min(-90).max(90).optional(),
   lon: z.number().min(-180).max(180).optional(),
+  headingDeg: z.number().nullable().optional(),
   etaMinutes: z.number().nonnegative().nullable().optional(),
   remainingKm: z.number().nonnegative().nullable().optional(),
   speedKmh: z.number().min(0).optional(),
@@ -58,7 +81,10 @@ tripsRouter.post(
   validate({ body: createShareSchema }),
   (req, res) => {
     pruneExpiredTrips();
-    const token = randomUUID().replace(/-/g, '').slice(0, 16);
+    let token = generateShortCode(6);
+    while (sharedTrips.has(token)) {
+      token = generateShortCode(6);
+    }
     const body = req.body as z.infer<typeof createShareSchema>;
     const trip: SharedTrip = {
       token,
@@ -67,6 +93,7 @@ tripsRouter.post(
       destLon: body.destLon ?? null,
       lat: body.lat,
       lon: body.lon,
+      headingDeg: body.headingDeg ?? null,
       etaMinutes: body.etaMinutes ?? null,
       remainingKm: body.remainingKm ?? null,
       speedKmh: body.speedKmh ?? 0,
@@ -87,7 +114,7 @@ tripsRouter.patch(
   '/api/trips/share/:token',
   validate({ body: updateShareSchema }),
   (req, res, next) => {
-    const token = String(req.params.token);
+    const token = String(req.params.token).toUpperCase();
     const existing = sharedTrips.get(token);
     if (!existing) {
       next(new AppError(404, 'TRIP_NOT_FOUND', 'Shared trip not found or expired'));
@@ -98,6 +125,7 @@ tripsRouter.patch(
       ...existing,
       lat: body.lat ?? existing.lat,
       lon: body.lon ?? existing.lon,
+      headingDeg: body.headingDeg !== undefined ? body.headingDeg : existing.headingDeg,
       etaMinutes: body.etaMinutes !== undefined ? body.etaMinutes : existing.etaMinutes,
       remainingKm: body.remainingKm !== undefined ? body.remainingKm : existing.remainingKm,
       speedKmh: body.speedKmh ?? existing.speedKmh,
@@ -105,12 +133,13 @@ tripsRouter.patch(
       updatedAt: new Date().toISOString(),
     };
     sharedTrips.set(token, updated);
+    broadcastTripUpdate(token, updated);
     res.status(200).json({ trip: updated });
   }
 );
 
 tripsRouter.get('/api/trips/share/:token', (req, res, next) => {
-  const token = String(req.params.token);
+  const token = String(req.params.token).toUpperCase();
   const trip = sharedTrips.get(token);
   if (!trip) {
     next(new AppError(404, 'TRIP_NOT_FOUND', 'Shared trip not found or expired'));
@@ -119,8 +148,33 @@ tripsRouter.get('/api/trips/share/:token', (req, res, next) => {
   res.status(200).json({ trip });
 });
 
+tripsRouter.get('/api/trips/stream/:token', (req, res, next) => {
+  const token = String(req.params.token).toUpperCase();
+  const trip = sharedTrips.get(token);
+  if (!trip) {
+    next(new AppError(404, 'TRIP_NOT_FOUND', 'Shared trip not found or expired'));
+    return;
+  }
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+  res.flushHeaders();
+  res.write(`data: ${JSON.stringify({ trip })}\n\n`);
+
+  let set = streamClients.get(token);
+  if (!set) {
+    set = new Set();
+    streamClients.set(token, set);
+  }
+  set.add(res);
+
+  req.on('close', () => {
+    set?.delete(res);
+  });
+});
+
 tripsRouter.get('/track/:token', (req, res) => {
-  const token = String(req.params.token).replace(/[^a-zA-Z0-9_-]/g, '');
+  const token = String(req.params.token).replace(/[^a-zA-Z0-9_-]/g, '').toUpperCase();
   const html = `<!doctype html>
 <html lang="en">
 <head>
@@ -141,6 +195,7 @@ tripsRouter.get('/track/:token', (req, res) => {
     .meta { font-size: 13px; color: #cbd5e1; margin: 0; }
     .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; margin-bottom: 6px; background: #10b981; color: #052e16; }
     .ended { background: #64748b; color: #f8fafc; }
+    .gmaps { display: inline-block; margin-top: 10px; padding: 8px 14px; border-radius: 999px; background: #ffffff; color: #0b0814; font-size: 12px; font-weight: 700; text-decoration: none; }
   </style>
 </head>
 <body>
@@ -148,7 +203,8 @@ tripsRouter.get('/track/:token', (req, res) => {
   <div class="card">
     <span id="status" class="badge">LIVE</span>
     <p id="dest" class="title">Loading live trip...</p>
-    <p id="meta" class="meta">Fetching GPS...</p>
+    <p id="meta" class="meta">Connecting live stream...</p>
+    <a id="gmaps" class="gmaps" href="#" target="_blank" rel="noopener">Open in Google Maps</a>
   </div>
   <script>
     const token = ${JSON.stringify(token)};
@@ -158,36 +214,36 @@ tripsRouter.get('/track/:token', (req, res) => {
     }).addTo(map);
     let driverMarker = null;
     let destMarker = null;
-    async function poll() {
-      try {
-        const r = await fetch('/api/trips/share/' + token);
-        if (!r.ok) {
-          document.getElementById('dest').textContent = 'Trip ended or link expired';
-          document.getElementById('meta').textContent = '';
-          return;
-        }
-        const { trip } = await r.json();
-        const badge = document.getElementById('status');
-        badge.textContent = trip.active ? 'LIVE' : 'ARRIVED / ENDED';
-        badge.className = trip.active ? 'badge' : 'badge ended';
-        document.getElementById('dest').textContent = 'Heading to ' + trip.destination;
-        const eta = trip.etaMinutes != null ? trip.etaMinutes + ' min' : '--';
-        const km = trip.remainingKm != null ? trip.remainingKm + ' km left' : '';
-        document.getElementById('meta').textContent = eta + (km ? ' • ' + km : '') + ' • ' + Math.round(trip.speedKmh) + ' km/h';
-        if (!driverMarker) {
-          driverMarker = L.circleMarker([trip.lat, trip.lon], { radius: 9, color: '#ffffff', weight: 3, fillColor: '#1a73e8', fillOpacity: 1 }).addTo(map);
-          map.setView([trip.lat, trip.lon], 16);
-        } else {
-          driverMarker.setLatLng([trip.lat, trip.lon]);
-          map.panTo([trip.lat, trip.lon], { animate: true });
-        }
-        if (trip.destLat != null && trip.destLon != null && !destMarker) {
-          destMarker = L.marker([trip.destLat, trip.destLon]).addTo(map);
-        }
-      } catch {}
+    function applyTrip(trip) {
+      const badge = document.getElementById('status');
+      badge.textContent = trip.active ? 'LIVE' : 'ARRIVED / ENDED';
+      badge.className = trip.active ? 'badge' : 'badge ended';
+      document.getElementById('dest').textContent = 'Heading to ' + trip.destination;
+      const eta = trip.etaMinutes != null ? trip.etaMinutes + ' min' : '--';
+      const km = trip.remainingKm != null ? trip.remainingKm + ' km left' : '';
+      document.getElementById('meta').textContent = eta + (km ? ' • ' + km : '') + ' • ' + Math.round(trip.speedKmh) + ' km/h';
+      document.getElementById('gmaps').href = 'https://maps.google.com/?q=' + trip.lat + ',' + trip.lon;
+      if (!driverMarker) {
+        driverMarker = L.circleMarker([trip.lat, trip.lon], { radius: 9, color: '#ffffff', weight: 3, fillColor: '#1a73e8', fillOpacity: 1 }).addTo(map);
+        map.setView([trip.lat, trip.lon], 16);
+      } else {
+        driverMarker.setLatLng([trip.lat, trip.lon]);
+        map.panTo([trip.lat, trip.lon], { animate: true });
+      }
+      if (trip.destLat != null && trip.destLon != null && !destMarker) {
+        destMarker = L.marker([trip.destLat, trip.destLon]).addTo(map);
+      }
     }
-    poll();
-    setInterval(poll, 4000);
+    const es = new EventSource('/api/trips/stream/' + token);
+    es.onmessage = function(ev) {
+      try {
+        const data = JSON.parse(ev.data);
+        if (data.trip) applyTrip(data.trip);
+      } catch {}
+    };
+    es.onerror = function() {
+      fetch('/api/trips/share/' + token).then(r => r.ok ? r.json() : null).then(d => { if (d && d.trip) applyTrip(d.trip); }).catch(() => {});
+    };
   </script>
 </body>
 </html>`;
