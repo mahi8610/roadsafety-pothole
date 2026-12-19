@@ -128,4 +128,28 @@ describe('API routes auth, validation, and batch behaviour (Phase 3)', () => {
     expect(res.body.results[1].status).toBe('duplicate');
     spy.mockRestore();
   });
+
+  it('accepts manual guest hazard reports without login and returns 201', async () => {
+    const spy = jest
+      .spyOn(hazardEngine, 'processReportBatch')
+      .mockResolvedValue([{ clientEventId: 'm1', status: 'accepted', hazardId: 'h-new' }]);
+
+    const res = await request(app).post('/api/reports/manual').send({
+      clientEventId: 'm1',
+      lat: 11.0168,
+      lon: 76.9558,
+      accuracyM: 10,
+      speedKmh: 25,
+      magnitude: 1.8,
+      durationMs: 250,
+      hazardType: 'pothole',
+      vehicleType: 'car',
+      detectedAt: '2026-12-19T10:00:00.000Z',
+    });
+
+    expect(res.status).toBe(201);
+    expect(res.body.result.status).toBe('accepted');
+    expect(res.body.result.hazardId).toBe('h-new');
+    spy.mockRestore();
+  });
 });

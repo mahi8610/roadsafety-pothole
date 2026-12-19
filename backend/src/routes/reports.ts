@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
 import { requireAuth } from '../middleware/auth';
@@ -23,6 +24,20 @@ const batchSchema = z.object({
 });
 
 export const reportsRouter = Router();
+
+reportsRouter.post(
+  '/api/reports/manual',
+  validate({ body: eventSchema }),
+  async (req, res, next) => {
+    try {
+      const anonId = randomUUID();
+      const results = await processReportBatch(anonId, [req.body]);
+      res.status(201).json({ result: results[0] });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
 
 reportsRouter.post(
   '/api/reports/batch',
