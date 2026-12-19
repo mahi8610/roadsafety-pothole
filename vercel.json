@@ -1,0 +1,40 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "roadsafe-backend": {
+      "root": "backend",
+      "framework": "express",
+      "buildCommand": "npm install --include=dev && npm run build"
+    },
+    "dashboard": {
+      "root": "dashboard",
+      "framework": "vite"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/api/(.*)",
+      "destination": {
+        "service": "roadsafe-backend"
+      }
+    },
+    {
+      "source": "/health",
+      "destination": {
+        "service": "roadsafe-backend"
+      }
+    },
+    {
+      "source": "/track/(.*)",
+      "destination": {
+        "service": "roadsafe-backend"
+      }
+    },
+    {
+      "source": "/(.*)",
+      "destination": {
+        "service": "dashboard"
+      }
+    }
+  ]
+}

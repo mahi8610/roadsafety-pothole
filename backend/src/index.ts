@@ -6,6 +6,10 @@ import { initPushListener } from './services/pushService';
 initPushListener();
 const app = createApp();
 
-app.listen(env.PORT, () => {
-  logger.info({ port: env.PORT, env: env.NODE_ENV }, 'RoadSafe backend listening');
-});
+if (!process.env.VERCEL) {
+  app.listen(env.PORT, () => {
+    logger.info({ port: env.PORT, env: env.NODE_ENV }, 'RoadSafe backend listening');
+  });
+}
+
+export default app;
