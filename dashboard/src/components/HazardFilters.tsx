@@ -18,7 +18,7 @@ export function HazardFilters({ value, onChange }: HazardFiltersProps) {
           onChange={(e) =>
             onChange({ ...value, status: e.target.value as HazardStatus | 'all' })
           }
-          className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-brand-text"
+          className="mt-1 w-full rounded-lg border border-white/15 bg-brand-surface px-3 py-2 text-sm text-white [&>option]:bg-brand-card [&>option]:text-white"
         >
           <option value="all">All statuses</option>
           <option value="confirmed">Confirmed</option>
@@ -40,7 +40,7 @@ export function HazardFilters({ value, onChange }: HazardFiltersProps) {
           onChange={(e) =>
             onChange({ ...value, hazardType: e.target.value as HazardType | 'all' })
           }
-          className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-brand-text"
+          className="mt-1 w-full rounded-lg border border-white/15 bg-brand-surface px-3 py-2 text-sm text-white [&>option]:bg-brand-card [&>option]:text-white"
         >
           <option value="all">All types</option>
           <option value="pothole">Pothole</option>

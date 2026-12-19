@@ -63,9 +63,10 @@ export function LiveMapPage() {
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
     const map = L.map(containerRef.current).setView([11.0168, 76.9558], 13);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap contributors',
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+      attribution: '&copy; Esri',
     }).addTo(map);
+    setTimeout(() => map.invalidateSize(), 150);
     const cluster = L.markerClusterGroup();
     map.addLayer(cluster);
     mapRef.current = map;
